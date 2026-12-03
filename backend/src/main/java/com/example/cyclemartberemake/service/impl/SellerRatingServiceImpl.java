@@ -1,17 +1,22 @@
 package com.example.cyclemartberemake.service.impl;
 
 import com.example.cyclemartberemake.dto.request.SellerRatingRequest;
+import com.example.cyclemartberemake.dto.response.SellerInfoResponse;
 import com.example.cyclemartberemake.dto.response.SellerRatingResponse;
 import com.example.cyclemartberemake.entity.OrderStatus;
 import com.example.cyclemartberemake.entity.Payment;
+import com.example.cyclemartberemake.entity.PaymentStatus;
 import com.example.cyclemartberemake.entity.PaymentType;
+import com.example.cyclemartberemake.entity.PointTransaction;
+import com.example.cyclemartberemake.entity.PointTransactionType;
 import com.example.cyclemartberemake.entity.SellerRating;
 import com.example.cyclemartberemake.entity.Users;
 import com.example.cyclemartberemake.mapper.SellerRatingMapper;
 import com.example.cyclemartberemake.repository.PaymentRepository;
+import com.example.cyclemartberemake.repository.PointTransactionRepository;
 import com.example.cyclemartberemake.repository.SellerRatingRepository;
 import com.example.cyclemartberemake.repository.UserRepository;
-import com.example.cyclemartberemake.dto.response.SellerInfoResponse;
+import com.example.cyclemartberemake.service.RealtimeNotificationService;
 import com.example.cyclemartberemake.service.SellerRatingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -20,6 +25,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -31,19 +37,23 @@ public class SellerRatingServiceImpl implements SellerRatingService {
     private final PaymentRepository paymentRepository;
     private final UserRepository userRepository;
     private final SellerRatingMapper sellerRatingMapper;
+    private final PointTransactionRepository pointTransactionRepository;
+    private final RealtimeNotificationService realtimeNotificationService;
 
     @Override
     @Transactional
     public SellerRatingResponse createSellerRating(Long buyerId, SellerRatingRequest request) {
-        Payment payment = paymentRepository.findById(request.getPaymentId())
+        Payment payment = paymentRepository.findByIdWithLock(request.getPaymentId())
                 .orElseThrow(() -> new RuntimeException("Đơn hàng không tồn tại"));
 
         if (!payment.getUser().getId().equals(buyerId)) {
             throw new RuntimeException("Bạn không phải người mua của đơn hàng này");
         }
 
-        // Chỉ cho phép đánh giá từ giao dịch mua xe (online hoặc COD)
-        if (payment.getType() != PaymentType.ORDER_PAYMENT && payment.getType() != PaymentType.DIRECT_PAYMENT) {
+        // Chỉ cho phép đánh giá từ giao dịch mua/cọc xe (online hoặc COD)
+        if (payment.getType() != PaymentType.ORDER_PAYMENT
+                && payment.getType() != PaymentType.DIRECT_PAYMENT
+                && payment.getType() != PaymentType.ORDER_DEPOSIT) {
             throw new RuntimeException("Chỉ có thể đánh giá từ đơn mua xe");
         }
 
@@ -52,43 +62,36 @@ public class SellerRatingServiceImpl implements SellerRatingService {
             throw new RuntimeException("Chỉ được đánh giá sau khi xác nhận đã nhận hàng");
         }
 
-        // Đây là đánh giá SELLER (dịch vụ), không phải sản phẩm — không cần bikePost
         if (payment.getSeller() == null || !payment.getSeller().getId().equals(request.getSellerId())) {
             throw new RuntimeException("Người bán không khớp với đơn hàng");
         }
 
-        // Kiểm tra xem seller có tồn tại không
         Users seller = userRepository.findById(request.getSellerId())
                 .orElseThrow(() -> new RuntimeException("Người bán không tồn tại"));
 
-        // Kiểm tra xem buyer có tồn tại không
         Users buyer = userRepository.findById(buyerId)
                 .orElseThrow(() -> new RuntimeException("Người mua không tồn tại"));
 
-        // Kiểm tra xem buyer có phải là seller không
         if (buyerId.equals(request.getSellerId())) {
             throw new RuntimeException("Bạn không thể đánh giá chính mình");
         }
 
-        // Mỗi đơn chỉ được đánh giá 1 lần, không cho sửa sau khi đã đánh giá
         if (sellerRatingRepository.existsByPaymentId(request.getPaymentId())) {
             throw new RuntimeException("Đơn hàng này đã được đánh giá, không thể chỉnh sửa");
         }
 
-        // Kiểm tra xem buyer đã từng đánh giá seller này chưa (từ đơn hàng cũ)
-        Optional<SellerRating> existingRating = sellerRatingRepository.findTopBySeller_IdAndBuyer_IdOrderByCreatedAtDesc(request.getSellerId(), buyerId);
+        Optional<SellerRating> existingRating = sellerRatingRepository
+                .findTopBySeller_IdAndBuyer_IdOrderByCreatedAtDesc(request.getSellerId(), buyerId);
 
-        SellerRating rating;
         if (existingRating.isPresent()) {
-            // Nếu đã có đánh giá cũ, xóa đánh giá cũ và flush để commit ngay
             sellerRatingRepository.delete(existingRating.get());
             sellerRatingRepository.flush();
         }
 
-        rating = SellerRating.builder()
+        SellerRating rating = SellerRating.builder()
                 .seller(seller)
                 .buyer(buyer)
-                .bikePost(payment.getBikePost()) // nullable — chỉ lưu làm context lịch sử
+                .bikePost(payment.getBikePost())
                 .payment(payment)
                 .score(request.getScore())
                 .comment(request.getComment())
@@ -96,26 +99,44 @@ public class SellerRatingServiceImpl implements SellerRatingService {
 
         SellerRating saved = sellerRatingRepository.save(rating);
 
-        // Cập nhật thông tin seller (average score và total reviews)
         updateSellerRatingInfo(seller);
 
-        // Xử lý hoàn tất đơn hàng và giải phóng escrow
+        // Xử lý hoàn tất đơn hàng và giải phóng escrow (kèm lịch sử điểm)
         if (payment.getType() == PaymentType.DIRECT_PAYMENT) {
-            // COD không có escrow, set COMPLETED trực tiếp
-            payment.setOrderStatus(OrderStatus.COMPLETED);
-            payment.setCompletedAt(java.time.LocalDateTime.now());
-            paymentRepository.save(payment);
-        } else if (payment.getType() == PaymentType.ORDER_PAYMENT) {
-            // Online payment: giải phóng escrow cho seller
+            if (payment.getOrderStatus() != OrderStatus.COMPLETED) {
+                payment.setOrderStatus(OrderStatus.COMPLETED);
+                payment.setCompletedAt(LocalDateTime.now());
+                paymentRepository.save(payment);
+            }
+        } else if (payment.getType() == PaymentType.ORDER_PAYMENT
+                || payment.getType() == PaymentType.ORDER_DEPOSIT) {
             Long escrowAmt = payment.getEscrowPoints();
-            if (escrowAmt != null && escrowAmt > 0 && payment.getReleasedAt() == null) {
-                seller.setPoint(seller.getPoint() + escrowAmt.intValue());
+            if (escrowAmt != null && escrowAmt > 0 && payment.getReleasedAt() == null && payment.getStatus() != PaymentStatus.REFUNDED) {
+                long sellerBalanceAfter = (seller.getPoint() != null ? seller.getPoint().longValue() : 0L) + escrowAmt;
+                seller.setPoint((int) sellerBalanceAfter);
                 userRepository.save(seller);
 
+                String note = "Giải phóng escrow khi người mua đánh giá - đơn " + payment.getOrderId();
+                pointTransactionRepository.save(PointTransaction.builder()
+                        .user(seller)
+                        .payment(payment)
+                        .type(PointTransactionType.ESCROW_RELEASE)
+                        .pointsDelta(escrowAmt)
+                        .balanceAfter(sellerBalanceAfter)
+                        .note(note)
+                        .build());
+
+                realtimeNotificationService.notifyPointsChange(seller.getId(), escrowAmt, sellerBalanceAfter, note);
+
+                LocalDateTime now = LocalDateTime.now();
                 payment.setEscrowPoints(0L);
-                payment.setReleasedAt(java.time.LocalDateTime.now());
+                payment.setReleasedAt(now);
                 payment.setOrderStatus(OrderStatus.COMPLETED);
-                payment.setCompletedAt(java.time.LocalDateTime.now());
+                payment.setCompletedAt(now);
+                paymentRepository.save(payment);
+            } else if (payment.getOrderStatus() == OrderStatus.DELIVERED) {
+                payment.setOrderStatus(OrderStatus.COMPLETED);
+                payment.setCompletedAt(LocalDateTime.now());
                 paymentRepository.save(payment);
             }
         }
@@ -125,7 +146,6 @@ public class SellerRatingServiceImpl implements SellerRatingService {
 
     @Override
     public Page<SellerRatingResponse> getSellerRatings(Long sellerId, Pageable pageable) {
-        // Kiểm tra xem seller có tồn tại không
         if (!userRepository.existsById(sellerId)) {
             throw new RuntimeException("Người bán không tồn tại");
         }
@@ -182,9 +202,6 @@ public class SellerRatingServiceImpl implements SellerRatingService {
                 .build();
     }
 
-    /**
-     * Cập nhật thông tin rating của seller dựa trên các đánh giá trong database
-     */
     private void updateSellerRatingInfo(Users seller) {
         Double averageScore = sellerRatingRepository.getAverageScoreBySellerId(seller.getId());
         long totalRatings = sellerRatingRepository.countBySeller_Id(seller.getId());

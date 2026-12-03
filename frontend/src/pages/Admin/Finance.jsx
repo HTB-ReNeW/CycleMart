@@ -4,6 +4,8 @@ import { formatPrice } from '@/utils/formatPrice'
 
 const TYPE_LABELS = {
   ORDER_PAYMENT:    'Mua xe',
+  DIRECT_PAYMENT:   'Mua xe (COD)',
+  ORDER_DEPOSIT:    'Đặt cọc mua xe',
   INSPECTION_FEE:   'Phí kiểm định',
   PRIORITY_PACKAGE: 'Gói ưu tiên',
   TOP_UP:           'Nạp điểm',

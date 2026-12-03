@@ -13,6 +13,7 @@ public interface DisputeRepository extends JpaRepository<Dispute, Long> {
     Page<Dispute> findByBuyerId(Long buyerId, Pageable pageable);
     Page<Dispute> findBySellerId(Long sellerId, Pageable pageable);
     boolean existsByPaymentIdAndBuyerId(Long paymentId, Long buyerId);
+    boolean existsByPaymentId(Long paymentId);
 
     @Query("SELECT COUNT(d) FROM Dispute d WHERE d.payment.bikePost.id = :postId AND d.status NOT IN ('RESOLVED_REFUND_BUYER', 'RESOLVED_RELEASE_SELLER', 'RESOLVED_PARTIAL')")
     long countActiveDisputeByPostId(@Param("postId") Long postId);

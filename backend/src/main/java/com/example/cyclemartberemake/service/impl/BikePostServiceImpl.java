@@ -230,12 +230,8 @@ public class BikePostServiceImpl implements BikePostService {
 
     @Override
     public Page<BikePostResponse> getPostsByUserId(Long userId, Pageable pageable) {
-        Page<BikePost> posts = postRepo.findByUserId(userId, pageable);
-        List<BikePostResponse> responses = posts.getContent().stream()
-                .filter(post -> post.getPostStatus() == PostStatus.APPROVED)
-                .map(this::buildResponse)
-                .toList();
-        return new PageImpl<>(responses, pageable, responses.size());
+        Page<BikePost> posts = postRepo.findByUserIdAndPostStatus(userId, PostStatus.APPROVED, pageable);
+        return posts.map(this::buildResponse);
     }
 
     // ================= SEARCH =================

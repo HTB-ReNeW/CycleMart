@@ -75,21 +75,21 @@ function RequestCard({ req, onContinuePayment }) {
 }
 
 export default function InspectionModal({ onClose, preselectedId }) {
-const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
+  const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
   const [requests, setRequests] = useState([])
   const [activeListings, setActiveListings] = useState([])
-  const [toast, setToast] = useState('')
+  const [statusNotice] = useState('')
   const [loading, setLoading] = useState(false)
   const [inspectionFee, setInspectionFee] = useState(0)
 
   const [form, setForm] = useState({ listingId: preselectedId || '', address: '', scheduledDateTime: '', note: '' })
   const [formStep, setFormStep] = useState(1)
-  const [errors, setErrors] = useState({}) 
+  const [errors, setErrors] = useState({})
 
-  // 🔥 MỚI: State cho modal thanh toán (Mock)
   const [paymentResponse, setPaymentResponse] = useState(null)
   const [showPaymentOptions, setShowPaymentOptions] = useState(false)
   const [isProcessingMock, setIsProcessingMock] = useState(false)
+  const [mockEnabled, setMockEnabled] = useState(false)
 
   useEffect(() => {
     const fetchData = async () => {
@@ -101,12 +101,12 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
         const requestsList = reqRes?.content || []
 
         const inspectedPostIds = requestsList
-          .filter(r => r.status === 'PASSED') 
+          .filter(r => r.status === 'PASSED')
           .map(r => String(r.postId))
 
-        const filtered = posts.filter(post => 
-          post.postStatus === 'APPROVED' &&           
-          !inspectedPostIds.includes(String(post.id)) 
+        const filtered = posts.filter(post =>
+          post.postStatus === 'APPROVED' &&
+          !inspectedPostIds.includes(String(post.id))
         )
 
         setActiveListings(filtered)
@@ -125,12 +125,15 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
         setInspectionFee(fee)
       } catch (error) {
         console.error("Lỗi lấy giá tiền:", error)
-        setInspectionFee(250000) 
+        setInspectionFee(250000)
       }
     }
 
     fetchData()
     fetchGlobalFee()
+    api.get('/v1/payments/config')
+      .then((res) => setMockEnabled(Boolean(res.data?.mockEnabled)))
+      .catch(() => setMockEnabled(false))
   }, [])
 
   useEffect(() => {
@@ -157,7 +160,7 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
     const newErrors = {}
     if (!form.listingId) newErrors.listingId = 'Vui lòng chọn xe cần kiểm định'
     if (!form.address || form.address.trim() === '') newErrors.address = 'Vui lòng nhập địa chỉ xem xe'
-    
+
     if (!form.scheduledDateTime) {
       newErrors.scheduledDateTime = 'Vui lòng chọn ngày và giờ hẹn'
     } else {
@@ -186,7 +189,6 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
 
     setLoading(true)
     try {
-      // BE tạo inspection + payment cùng lúc → dùng luôn paymentOrderId trả về
       const reqRes = await inspectionService.createRequest({
         postId: selected.id,
         address: form.address,
@@ -222,25 +224,17 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
     }
   }
 
-  const mockIPNRequest = async (responseCode) => {
+  const handleMockPayment = async (responseCode) => {
     try {
       setIsProcessingMock(true)
 
-      await api.get('/v1/payments/vnpay/return', {
-        params: {
-          vnp_Amount: paymentResponse.amount * 100,
-          vnp_BankCode: 'NCB',
-          vnp_OrderInfo: paymentResponse.description || 'Thanh toan phi kiem dinh',
-          vnp_ResponseCode: responseCode,
-          vnp_TransactionNo: '99999999',
-          vnp_TxnRef: paymentResponse.orderId,
-          vnp_SecureHash: 'mock_hash_test',
-        },
+      const res = await api.post(`/v1/payments/${paymentResponse.orderId}/mock`, null, {
+        params: { responseCode },
       })
 
       setShowPaymentOptions(false)
 
-      if (responseCode === '00') {
+      if (res.data?.success && res.data?.status === 'SUCCESS') {
         toast.success('Thanh toán thành công! Yêu cầu kiểm định đang chờ admin phân công inspector.')
         setTab('requests')
         await loadMyRequests()
@@ -248,7 +242,7 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
         toast.error('Thanh toán thất bại. Vui lòng thử lại.')
       }
     } catch (error) {
-      toast.error('Lỗi giả lập thanh toán: ' + error.message)
+      toast.error(error.response?.data?.message || ('Lỗi giả lập thanh toán: ' + error.message))
     } finally {
       setIsProcessingMock(false)
     }
@@ -315,10 +309,10 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
           </div>
 
           {/* Toast */}
-          {toast && (
+          {statusNotice && (
             <div className="flex items-center gap-2 mx-6 mt-4 px-4 py-3 bg-green-50 border border-green-200 rounded-sm text-sm font-medium text-green-800 flex-shrink-0 shadow-sm animate-fade-in">
               <span className="material-symbols-outlined text-green-600 text-[1.2rem]" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
-              {toast}
+              {statusNotice}
             </div>
           )}
 
@@ -346,7 +340,6 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
                 {/* Form step 1 */}
                 {formStep === 1 && (
                   <div className="space-y-5">
-                    {/* Bike */}
                     <div>
                       <label className="block text-sm font-bold text-content-primary mb-1.5 uppercase tracking-wide">
                         1. Chọn xe cần kiểm định <span className="text-error">*</span>
@@ -361,7 +354,7 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
                             value={form.listingId}
                             onChange={(e) => {
                               setForm({ ...form, listingId: e.target.value })
-                              if(errors.listingId) setErrors({...errors, listingId: null})
+                              if (errors.listingId) setErrors({ ...errors, listingId: null })
                             }}
                             className={cn(
                               "w-full border rounded-sm px-3 py-2.5 text-sm focus:outline-none focus:ring-1 transition-colors bg-white",
@@ -378,7 +371,6 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
                       )}
                     </div>
 
-                    {/* Address */}
                     <div>
                       <label className="block text-sm font-bold text-content-primary mb-1.5 uppercase tracking-wide">
                         2. Địa chỉ xem xe <span className="text-error">*</span>
@@ -389,7 +381,7 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
                         value={form.address}
                         onChange={(e) => {
                           setForm({ ...form, address: e.target.value })
-                          if(errors.address) setErrors({...errors, address: null})
+                          if (errors.address) setErrors({ ...errors, address: null })
                         }}
                         className={cn(
                           "w-full border rounded-sm px-3 py-2.5 text-sm focus:outline-none focus:ring-1 transition-colors",
@@ -399,7 +391,6 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
                       {errors.address && <p className="text-xs text-error mt-1">{errors.address}</p>}
                     </div>
 
-                    {/* Date & Time */}
                     <div>
                       <label className="block text-sm font-bold text-content-primary mb-1.5 uppercase tracking-wide">
                         3. Ngày & Giờ mong muốn <span className="text-error">*</span>
@@ -409,7 +400,7 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
                         value={form.scheduledDateTime}
                         onChange={(e) => {
                           setForm({ ...form, scheduledDateTime: e.target.value })
-                          if(errors.scheduledDateTime) setErrors({...errors, scheduledDateTime: null})
+                          if (errors.scheduledDateTime) setErrors({ ...errors, scheduledDateTime: null })
                         }}
                         className={cn(
                           "w-full border rounded-sm px-3 py-2.5 text-sm focus:outline-none focus:ring-1 transition-colors",
@@ -419,7 +410,6 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
                       {errors.scheduledDateTime && <p className="text-xs text-error mt-1">{errors.scheduledDateTime}</p>}
                     </div>
 
-                    {/* Note */}
                     <div>
                       <label className="block text-sm font-bold text-content-primary mb-1.5 uppercase tracking-wide">
                         4. Ghi chú <span className="text-content-tertiary font-normal normal-case">(tuỳ chọn)</span>
@@ -433,7 +423,6 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
                       />
                     </div>
 
-                    {/* Fee */}
                     <div className="flex items-start gap-2.5 bg-blue-50 border border-blue-200 rounded-sm px-4 py-3">
                       <span className="material-symbols-outlined text-blue-600 text-[1.2rem] mt-0.5" style={{ fontVariationSettings: "'FILL' 1" }}>info</span>
                       <p className="text-sm text-blue-800 leading-relaxed">
@@ -442,7 +431,6 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
                       </p>
                     </div>
 
-                    {/* Phone reminder */}
                     <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-sm px-4 py-3">
                       <span className="material-symbols-outlined text-amber-600 text-[1.2rem] mt-0.5" style={{ fontVariationSettings: "'FILL' 1" }}>phone</span>
                       <p className="text-sm text-amber-800 leading-relaxed">
@@ -465,7 +453,7 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
                         { label: 'Xe cần kiểm định', value: selected?.title },
                         { label: 'Địa chỉ xem xe', value: form.address },
                         { label: 'Thời gian', value: form.scheduledDateTime ? new Date(form.scheduledDateTime).toLocaleString('vi-VN') : '' },
-                        { label: 'Phí dịch vụ', value: formatPrice(inspectionFee) } 
+                        { label: 'Phí dịch vụ', value: formatPrice(inspectionFee) }
                       ].map(({ label, value }) => (
                         <div key={label} className="flex justify-between px-4 py-3 text-sm">
                           <span className="text-content-secondary font-medium">{label}</span>
@@ -554,19 +542,19 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
         </div>
       </div>
 
-      {/* 🔥 MODAL LỰA CHỌN PHƯƠNG THỨC THANH TOÁN (CÓ MOCK DATA) */}
+      {/* MODAL THANH TOÁN */}
       {showPaymentOptions && paymentResponse && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
           <div className="bg-white rounded-lg shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in duration-300">
             <div className="bg-navy p-4 text-white flex justify-between items-center">
               <h3 className="font-bold flex items-center gap-2">
-                <span className="material-symbols-outlined">payments</span> Chọn phương thức thanh toán
+                <span className="material-symbols-outlined">payments</span> Thanh toán phí kiểm định
               </h3>
               <button onClick={() => setShowPaymentOptions(false)} className="hover:rotate-90 transition-transform">
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
-            
+
             <div className="p-6 text-center space-y-5">
               <div className="space-y-1">
                 <p className="text-xs text-content-tertiary uppercase font-bold tracking-widest">Phí kiểm định</p>
@@ -575,25 +563,26 @@ const [tab, setTab] = useState(preselectedId ? 'register' : 'register')
               </div>
 
               <div className="space-y-3">
-                {/* Nút VNPay thật */}
                 <button onClick={() => window.location.href = paymentResponse.paymentUrl} className="w-full py-3.5 bg-[#005BAA] hover:bg-[#004A8B] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-md">
-                  <span className="material-symbols-outlined text-[1.2rem]">account_balance</span> Thanh toán VNPay (Thực tế)
+                  <span className="material-symbols-outlined text-[1.2rem]">account_balance</span> Thanh toán qua VNPay
                 </button>
 
-                <div className="relative py-2">
-                  <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border-light"></div></div>
-                  <div className="relative flex justify-center"><span className="bg-white px-3 text-[10px] text-content-tertiary font-bold uppercase tracking-wider">Khu vực Test (Tránh lỗi Sandbox)</span></div>
-                </div>
+                {mockEnabled && (
+                  <>
+                    <div className="relative py-2">
+                      <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border-light"></div></div>
+                      <div className="relative flex justify-center"><span className="bg-white px-3 text-[10px] text-content-tertiary font-bold uppercase tracking-wider">Khu vực Test (Dev Mock Mode)</span></div>
+                    </div>
 
-                {/* Nút Mock thành công */}
-                <button onClick={() => mockIPNRequest('00')} disabled={isProcessingMock} className="w-full py-3 bg-[#10b981] hover:bg-[#059669] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm">
-                  <span className="material-symbols-outlined text-[1.2rem]">check_circle</span> Giả lập Thành công (00)
-                </button>
+                    <button onClick={() => handleMockPayment('00')} disabled={isProcessingMock} className="w-full py-3 bg-[#10b981] hover:bg-[#059669] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm">
+                      <span className="material-symbols-outlined text-[1.2rem]">check_circle</span> Giả lập Thành công (00)
+                    </button>
 
-                {/* Nút Mock thất bại */}
-                <button onClick={() => mockIPNRequest('24')} disabled={isProcessingMock} className="w-full py-3 bg-[#ef4444] hover:bg-[#dc2626] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm">
-                  <span className="material-symbols-outlined text-[1.2rem]">cancel</span> Giả lập Thất bại (24)
-                </button>
+                    <button onClick={() => handleMockPayment('24')} disabled={isProcessingMock} className="w-full py-3 bg-[#ef4444] hover:bg-[#dc2626] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm">
+                      <span className="material-symbols-outlined text-[1.2rem]">cancel</span> Giả lập Thất bại (24)
+                    </button>
+                  </>
+                )}
               </div>
               <button onClick={() => { setShowPaymentOptions(false); setPaymentResponse(null); }} className="text-sm font-semibold text-content-secondary hover:text-navy underline mt-4 inline-block">Hủy giao dịch</button>
             </div>

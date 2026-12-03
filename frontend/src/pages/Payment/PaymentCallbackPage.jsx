@@ -5,7 +5,7 @@ import api from '@/services/api'
 export default function PaymentCallbackPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  
+
   // Dùng useRef để tránh việc useEffect bị gọi 2 lần trong React Strict Mode
   const hasProcessed = useRef(false)
 
@@ -14,23 +14,22 @@ export default function PaymentCallbackPage() {
     hasProcessed.current = true
 
     const handleCallback = async () => {
+      const params = Object.fromEntries(searchParams)
       try {
-        const params = Object.fromEntries(searchParams)
         const response = await api.get('/v1/payments/vnpay/return', { params })
-        
-        const paymentType = response.data?.type // Lấy type từ backend trả về
+        const data = response.data || {}
+        const paymentType = data.type || 'OTHER'
 
-        if (params.vnp_ResponseCode === '00') {
-          
-          navigate(`/payment-success?orderId=${params.vnp_TxnRef}&type=${paymentType}`)
+        if (data.success && data.status === 'SUCCESS') {
+          navigate(`/payment-success?orderId=${encodeURIComponent(params.vnp_TxnRef || '')}&type=${encodeURIComponent(paymentType)}`)
         } else {
-          navigate(`/payment-failure?orderId=${params.vnp_TxnRef}&type=${paymentType}&reason=${encodeURIComponent(`Giao dịch thất bại (Mã: ${params.vnp_ResponseCode})`)}`)
+          const reason = data.message || `Giao dịch thất bại (Mã: ${params.vnp_ResponseCode || 'UNKNOWN'})`
+          navigate(`/payment-failure?orderId=${encodeURIComponent(params.vnp_TxnRef || '')}&type=${encodeURIComponent(paymentType)}&reason=${encodeURIComponent(reason)}`)
         }
       } catch (error) {
         console.error('Callback error:', error)
-        const errorMsg = error.response?.data?.message || error.message || 'Lỗi xử lý kết quả thanh toán'
-        const params = Object.fromEntries(searchParams)
-        navigate(`/payment-failure?orderId=${params.vnp_TxnRef || ''}&reason=${encodeURIComponent(errorMsg)}`)
+        const errorMsg = error.response?.data?.message || error.message || 'Lỗi xác thực kết quả thanh toán'
+        navigate(`/payment-failure?orderId=${encodeURIComponent(params.vnp_TxnRef || '')}&reason=${encodeURIComponent(errorMsg)}`)
       }
     }
 

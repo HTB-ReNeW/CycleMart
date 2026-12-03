@@ -4,25 +4,31 @@ import com.example.cyclemartberemake.entity.BikeBrand;
 import com.example.cyclemartberemake.entity.BikePost;
 import com.example.cyclemartberemake.entity.City;
 import com.example.cyclemartberemake.entity.PostStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface BikePostRepository extends JpaRepository<BikePost, Long> {
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT bp FROM BikePost bp WHERE bp.id = :id")
+    Optional<BikePost> findByIdWithLock(@Param("id") Long id);
+
     List<BikePost> findByPostStatus(PostStatus postStatus);
 
     Page<BikePost> findByPostStatus(PostStatus status, Pageable pageable);
-    
+
     long countByPostStatus(PostStatus status);
 
-    //  Lấy danh sách có sắp xếp theo Gói ưu tiên (PLATINUM > GOLD > SILVER > NO_PKG)
     @Query("SELECT bp FROM BikePost bp " +
             "LEFT JOIN bp.prioritySubscriptions ps ON ps.isActive = true AND ps.endDate >= CURRENT_TIMESTAMP " +
             "LEFT JOIN ps.priorityPackage pkg " +
@@ -36,7 +42,8 @@ public interface BikePostRepository extends JpaRepository<BikePost, Long> {
 
     Page<BikePost> findByUserId(Long userId, Pageable pageable);
 
-    //  Tìm kiếm kết hợp sắp xếp Gói ưu tiên
+    Page<BikePost> findByUserIdAndPostStatus(Long userId, PostStatus postStatus, Pageable pageable);
+
     @Query("SELECT bp FROM BikePost bp " +
             "LEFT JOIN bp.prioritySubscriptions ps ON ps.isActive = true AND ps.endDate >= CURRENT_TIMESTAMP " +
             "LEFT JOIN ps.priorityPackage pkg " +

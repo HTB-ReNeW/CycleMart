@@ -204,7 +204,7 @@ function OrderCard({ order, dispute, onAction, openDeliveryModal, openDisputeMod
         {order.orderStatus === 'PENDING_SELLER_CONFIRMATION' && isBuyer && (
           <div className="w-full p-3 bg-amber-50 border border-amber-200 rounded-sm flex items-center gap-2 text-sm text-amber-800">
             <div className="w-4 h-4 border-2 border-amber-500 border-t-transparent rounded-full animate-spin flex-shrink-0"></div>
-            <span>Đang chờ seller xác nhận đơn COD... Seller có <strong>1 phút</strong> để phản hồi.</span>
+            <span>Đang chờ seller xác nhận đơn COD... Seller cần phản hồi trong <strong>24 giờ</strong>{order.sellerConfirmationDeadline ? ` (hạn đến ${new Date(order.sellerConfirmationDeadline).toLocaleString('vi-VN')})` : ''}.</span>
           </div>
         )}
 
@@ -217,7 +217,7 @@ function OrderCard({ order, dispute, onAction, openDeliveryModal, openDisputeMod
                 Có đơn hàng COD mới cần xác nhận!
               </p>
               <p className="text-xs">Người mua: <strong>{order.buyerName}</strong> — Giao đến: <strong>{order.address || 'TP. Hồ Chí Minh'}</strong></p>
-              <p className="text-xs mt-1 text-amber-600">Bạn cần phản hồi trong vòng <strong>1 phút</strong>, nếu không đơn sẽ tự động bị hủy.</p>
+              <p className="text-xs mt-1 text-amber-600">Bạn cần phản hồi trong vòng <strong>24 giờ</strong>{order.sellerConfirmationDeadline ? ` (trước ${new Date(order.sellerConfirmationDeadline).toLocaleString('vi-VN')})` : ''}, nếu không đơn sẽ tự động bị hủy.</p>
             </div>
 
             <button
@@ -433,6 +433,7 @@ export default function OrdersPage() {
     adminNote: payment.adminNote || null,
     hasRated: payment.hasRated || false,
     address: payment.address || null,
+    sellerConfirmationDeadline: payment.sellerConfirmationDeadline || null,
     phone: payment.phone || null,
   }), []);
 
@@ -446,7 +447,7 @@ export default function OrdersPage() {
       ]);
 
       const buyerOrders = buyerRes.status === 'fulfilled'
-        ? (buyerRes.value.content || []).filter(p => p.type === 'ORDER_PAYMENT' || p.type === 'DIRECT_PAYMENT').map(p => mapPayment(p, 'BUYER'))
+        ? (buyerRes.value.content || []).filter(p => p.type === 'ORDER_PAYMENT' || p.type === 'DIRECT_PAYMENT' || p.type === 'ORDER_DEPOSIT').map(p => mapPayment(p, 'BUYER'))
         : [];
       const sellerOrders = sellerRes.status === 'fulfilled'
         ? (sellerRes.value.content || []).map(p => mapPayment(p, 'SELLER'))

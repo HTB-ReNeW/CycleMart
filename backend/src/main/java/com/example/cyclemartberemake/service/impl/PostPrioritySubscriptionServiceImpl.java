@@ -5,11 +5,16 @@ import com.example.cyclemartberemake.dto.response.PostPrioritySubscriptionRespon
 import com.example.cyclemartberemake.entity.BikePost;
 import com.example.cyclemartberemake.entity.PostPrioritySubscription;
 import com.example.cyclemartberemake.entity.PriorityPackage;
+import com.example.cyclemartberemake.entity.Role;
+import com.example.cyclemartberemake.entity.Users;
 import com.example.cyclemartberemake.repository.BikePostRepository;
 import com.example.cyclemartberemake.repository.PostPrioritySubscriptionRepository;
 import com.example.cyclemartberemake.repository.PriorityPackageRepository;
 import com.example.cyclemartberemake.service.PostPrioritySubscriptionService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +36,8 @@ public class PostPrioritySubscriptionServiceImpl implements PostPrioritySubscrip
     public PostPrioritySubscriptionResponse subscribe(PostPrioritySubscriptionRequest request) {
         BikePost post = postRepository.findById(request.getPostId())
                 .orElseThrow(() -> new RuntimeException("Bài post không tồn tại"));
+
+        verifyOwnershipOrAdmin(post);
 
         PriorityPackage pkg = packageRepository.findById(request.getPackageId())
                 .orElseThrow(() -> new RuntimeException("Gói ưu tiên không tồn tại"));
@@ -66,13 +73,11 @@ public class PostPrioritySubscriptionServiceImpl implements PostPrioritySubscrip
                     .build();
         }
 
-        // 🔥 LOGIC THANH TOÁN GÓI ƯU TIÊN
         if (pkg.getPrice() == null || pkg.getPrice() <= 0) {
             subscription.setIsActive(true);
             subscription.setStartDate(startDate);
             subscription.setEndDate(endDate);
 
-            // Kích hoạt ưu tiên cho bài đăng
             post.setIsPriority(true);
             postRepository.save(post);
         } else {
@@ -92,6 +97,8 @@ public class PostPrioritySubscriptionServiceImpl implements PostPrioritySubscrip
         PostPrioritySubscription subscription = repository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Đăng ký ưu tiên không tồn tại"));
 
+        verifyOwnershipOrAdmin(subscription.getPost());
+
         if (!subscription.getIsActive()) {
             throw new RuntimeException("Đăng ký ưu tiên này đã bị hủy rồi");
         }
@@ -99,6 +106,8 @@ public class PostPrioritySubscriptionServiceImpl implements PostPrioritySubscrip
         subscription.setIsActive(false);
         repository.save(subscription);
         repository.flush();
+
+        syncPostPriorityFlag(subscription.getPost());
 
         Map<String, Object> response = new HashMap<>();
         response.put("status", "success");
@@ -112,6 +121,7 @@ public class PostPrioritySubscriptionServiceImpl implements PostPrioritySubscrip
     public PostPrioritySubscriptionResponse getById(Long id) {
         PostPrioritySubscription subscription = repository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Đăng ký ưu tiên không tồn tại"));
+        verifyOwnershipOrAdmin(subscription.getPost());
         return toResponse(subscription);
     }
 
@@ -135,6 +145,10 @@ public class PostPrioritySubscriptionServiceImpl implements PostPrioritySubscrip
     @Override
     @Transactional
     public Map<String, Object> unsubscribeByPostId(Long postId) {
+        BikePost post = postRepository.findById(postId)
+                .orElseThrow(() -> new RuntimeException("Bài post không tồn tại"));
+        verifyOwnershipOrAdmin(post);
+
         List<PostPrioritySubscription> activeSubs = repository.findActiveSubscriptionsByPostId(postId);
 
         if (activeSubs.isEmpty()) {
@@ -146,6 +160,8 @@ public class PostPrioritySubscriptionServiceImpl implements PostPrioritySubscrip
             repository.save(sub);
         }
         repository.flush();
+
+        syncPostPriorityFlag(post);
 
         Map<String, Object> response = new HashMap<>();
         response.put("status", "success");
@@ -162,13 +178,37 @@ public class PostPrioritySubscriptionServiceImpl implements PostPrioritySubscrip
         LocalDateTime now = LocalDateTime.now();
 
         subscriptions.stream()
-                .filter(sub -> sub.getIsActive() && sub.getEndDate().isBefore(now))
+                .filter(sub -> Boolean.TRUE.equals(sub.getIsActive()) && sub.getEndDate() != null && sub.getEndDate().isBefore(now))
                 .forEach(sub -> {
                     sub.setIsActive(false);
                     repository.save(sub);
+                    syncPostPriorityFlag(sub.getPost());
                 });
 
         repository.flush();
+    }
+
+    private void syncPostPriorityFlag(BikePost post) {
+        if (post == null) return;
+        boolean stillActive = repository.hasActivePrioritySubscription(post.getId());
+        if (!stillActive && Boolean.TRUE.equals(post.getIsPriority())) {
+            post.setIsPriority(false);
+            postRepository.save(post);
+        }
+    }
+
+    private void verifyOwnershipOrAdmin(BikePost post) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof Users currentUser)) {
+            throw new AccessDeniedException("Bạn cần đăng nhập để thực hiện thao tác này");
+        }
+        if (currentUser.getRole() == Role.ADMIN) {
+            return;
+        }
+        Long ownerId = post.getUserId() != null ? post.getUserId() : (post.getUser() != null ? post.getUser().getId() : null);
+        if (ownerId == null || !ownerId.equals(currentUser.getId())) {
+            throw new AccessDeniedException("Bạn không có quyền thao tác gói ưu tiên cho bài đăng này");
+        }
     }
 
     private PostPrioritySubscriptionResponse toResponse(PostPrioritySubscription subscription) {

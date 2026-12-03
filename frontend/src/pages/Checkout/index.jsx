@@ -7,19 +7,19 @@ import api from '@/services/api';
 import { cn } from '@/utils/cn';
 import { toast } from '@/utils/toast';
 
-// DỮ LIỆU HÀNH CHÍNH TP.HỒ CHÍ MINH CẬP NHẬT MỚI NHẤT
+// DỮ LIỆU HÀNH CHÍNH TP.HỒ CHÍ MINH
 const HCM_DATA = {
   "Thành phố Thủ Đức": [
-    "Phường An Khánh", "Phường An Lợi Đông", "Phường An Phú", "Phường Bình Chiểu", "Phường Bình Thọ", 
-    "Phường Bình Trưng Đông", "Phường Bình Trưng Tây", "Phường Cát Lái", "Phường Hiệp Bình Chánh", 
-    "Phường Hiệp Bình Phước", "Phường Hiệp Phú", "Phường Linh Chiểu", "Phường Linh Đông", "Phường Linh Tây", 
-    "Phường Linh Trung", "Phường Linh Xuân", "Phường Long Bình", "Phường Long Phước", "Phường Long Thạnh Mỹ", 
-    "Phường Long Trường", "Phường Phú Hữu", "Phường Phước Bình", "Phường Phước Long A", "Phường Phước Long B", 
-    "Phường Tam Bình", "Phường Tam Phú", "Phường Tăng Nhơn Phú A", "Phường Tăng Nhơn Phú B", "Phường Thạnh Mỹ Lợi", 
+    "Phường An Khánh", "Phường An Lợi Đông", "Phường An Phú", "Phường Bình Chiểu", "Phường Bình Thọ",
+    "Phường Bình Trưng Đông", "Phường Bình Trưng Tây", "Phường Cát Lái", "Phường Hiệp Bình Chánh",
+    "Phường Hiệp Bình Phước", "Phường Hiệp Phú", "Phường Linh Chiểu", "Phường Linh Đông", "Phường Linh Tây",
+    "Phường Linh Trung", "Phường Linh Xuân", "Phường Long Bình", "Phường Long Phước", "Phường Long Thạnh Mỹ",
+    "Phường Long Trường", "Phường Phú Hữu", "Phường Phước Bình", "Phường Phước Long A", "Phường Phước Long B",
+    "Phường Tam Bình", "Phường Tam Phú", "Phường Tăng Nhơn Phú A", "Phường Tăng Nhơn Phú B", "Phường Thạnh Mỹ Lợi",
     "Phường Thảo Điền", "Phường Thủ Thiêm", "Phường Trường Thạnh", "Phường Trường Thọ"
   ],
   "Quận 1": [
-    "Phường Bến Nghé", "Phường Bến Thành", "Phường Cô Giang", "Phường Cầu Kho", "Phường Cầu Ông Lãnh", 
+    "Phường Bến Nghé", "Phường Bến Thành", "Phường Cô Giang", "Phường Cầu Kho", "Phường Cầu Ông Lãnh",
     "Phường Đa Kao", "Phường Nguyễn Cư Trinh", "Phường Nguyễn Thái Bình", "Phường Phạm Ngũ Lão", "Phường Tân Định"
   ],
   "Quận 3": [
@@ -84,6 +84,22 @@ const HCM_DATA = {
   ]
 };
 
+const VIETNAM_PROVINCES = [
+  "TP. Hồ Chí Minh", "Hà Nội", "Đà Nẵng", "Hải Phòng", "Cần Thơ",
+  "An Giang", "Bà Rịa - Vũng Tàu", "Bắc Giang", "Bắc Kạn", "Bạc Liêu",
+  "Bắc Ninh", "Bến Tre", "Bình Định", "Bình Dương", "Bình Phước",
+  "Bình Thuận", "Cà Mau", "Cao Bằng", "Đắk Lắk", "Đắk Nông",
+  "Điện Biên", "Đồng Nai", "Đồng Tháp", "Gia Lai", "Hà Giang",
+  "Hà Nam", "Hà Tĩnh", "Hải Dương", "Hậu Giang", "Hòa Bình",
+  "Hưng Yên", "Khánh Hòa", "Kiên Giang", "Kon Tum", "Lai Châu",
+  "Lâm Đồng", "Lạng Sơn", "Lào Cai", "Long An", "Nam Định",
+  "Nghệ An", "Ninh Bình", "Ninh Thuận", "Phú Thọ", "Phú Yên",
+  "Quảng Bình", "Quảng Nam", "Quảng Ngãi", "Quảng Ninh", "Quảng Trị",
+  "Sóc Trăng", "Sơn La", "Tây Ninh", "Thái Bình", "Thái Nguyên",
+  "Thanh Hóa", "Thừa Thiên Huế", "Tiền Giang", "Trà Vinh", "Tuyên Quang",
+  "Vĩnh Long", "Vĩnh Phúc", "Yên Bái"
+];
+
 const hasPassedInspection = (bike) => (
   bike?.isVerified === true ||
   bike?.isVerified === 'true' ||
@@ -102,24 +118,26 @@ export default function CheckoutPage() {
 
   const platformFee = 0;
 
-  // Tách địa chỉ thành các phần
+  // Tách địa chỉ giao hàng toàn quốc
+  const [city, setCity] = useState("TP. Hồ Chí Minh");
   const [district, setDistrict] = useState("");
   const [ward, setWard] = useState("");
   const [street, setStreet] = useState("");
-  const city = "TP. Hồ Chí Minh";
 
   const [form, setForm] = useState({
     name: '',
     phone: '',
     note: ''
   });
-  
+
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentResponse, setPaymentResponse] = useState(null);
 
   const [showPaymentOptions, setShowPaymentOptions] = useState(false);
   const [showDisputeWarning, setShowDisputeWarning] = useState(false);
   const [showCODConfirm, setShowCODConfirm] = useState(false);
+
+  const isHCM = city === "TP. Hồ Chí Minh";
 
   // Redirect nếu chưa login
   useEffect(() => {
@@ -141,7 +159,7 @@ export default function CheckoutPage() {
         const data = await bikePostService.getById(id);
         const bikeData = data?.result || data?.data || data;
         setBike(bikeData);
-        
+
         if (user) {
           setForm(prev => ({
             ...prev,
@@ -158,16 +176,26 @@ export default function CheckoutPage() {
     fetchBike();
   }, [id, user]);
 
-  // Reset phường khi đổi quận
-  useEffect(() => {
+  // Reset quận & phường khi đổi tỉnh/thành phố
+  const handleCityChange = (newCity) => {
+    setCity(newCity);
+    setDistrict("");
     setWard("");
-  }, [district]);
+  };
+
+  // Reset phường khi đổi quận tại TP.HCM
+  const handleDistrictChange = (newDistrict) => {
+    setDistrict(newDistrict);
+    if (isHCM) {
+      setWard("");
+    }
+  };
 
   const handlePayment = async (e) => {
     e.preventDefault();
 
-    if (!district || !ward || !street.trim()) {
-      toast.warning("Vui lòng nhập đầy đủ thông tin địa chỉ giao hàng tại TP.HCM");
+    if (!city || !district.trim() || !ward.trim() || !street.trim()) {
+      toast.warning("Vui lòng nhập đầy đủ thông tin địa chỉ giao hàng");
       return;
     }
     if (!form.name.trim() || !form.phone.trim()) {
@@ -186,7 +214,7 @@ export default function CheckoutPage() {
     setShowCODConfirm(false);
     setIsProcessing(true);
     try {
-      const fullAddress = `${street.trim()}, ${ward}, ${district}, ${city}`;
+      const fullAddress = `${street.trim()}, ${ward.trim()}, ${district.trim()}, ${city}`;
       await api.post('/v1/payments/direct', null, {
         params: {
           bikePostId: bike.id,
@@ -194,7 +222,7 @@ export default function CheckoutPage() {
           description: `Đặt hàng COD: ${bike.title} - SĐT: ${form.phone}`
         }
       });
-      toast.success("Đã gửi yêu cầu đặt hàng! Seller sẽ xác nhận trong vòng 1 phút.");
+      toast.success("Đã gửi yêu cầu đặt hàng! Seller sẽ xác nhận trong vòng 24 giờ.");
       navigate('/orders');
     } catch (err) {
       toast.error(err.response?.data?.message || "Gửi yêu cầu thất bại, vui lòng thử lại.");
@@ -206,34 +234,30 @@ export default function CheckoutPage() {
   const proceedWithPayment = async () => {
     setShowDisputeWarning(false);
     setIsProcessing(true);
-    
+
     try {
-      const fullAddress = `${street.trim()}, ${ward}, ${district}, ${city}`;
-      
+      const fullAddress = `${street.trim()}, ${ward.trim()}, ${district.trim()}, ${city}`;
+
       const payload = {
-        amount: Math.round(bike.price + platformFee), 
         type: 'ORDER_PAYMENT',
         referenceId: bike.id,
-        bikePostId: bike.id, 
+        bikePostId: bike.id,
         address: fullAddress,
         phone: form.phone,
         name: form.name,
-        buyerName: form.name,
-        fullName: form.name,
-        note: form.note,
         description: `Thanh toán mua xe: ${bike.title}`
       };
 
       const response = await api.post('/v1/payments/create', payload);
 
-      if (response.data) {
+      if (response.data?.success) {
         setPaymentResponse(response.data);
-        setShowPaymentOptions(true); // 🔥 Bật Modal Tùy Chọn Thanh Toán
+        setShowPaymentOptions(true);
       } else {
-        throw new Error('Lỗi tạo thanh toán từ Server');
+        throw new Error(response.data?.message || 'Lỗi tạo thanh toán từ Server');
       }
     } catch (err) {
-      console.error("Lỗi 400 Bad Request:", err.response?.data);
+      console.error("Lỗi tạo thanh toán:", err.response?.data);
       const errorDetail = err.response?.data?.message || JSON.stringify(err.response?.data?.errors) || err.message;
       toast.error(`Thanh toán thất bại: ${errorDetail}`);
     } finally {
@@ -241,39 +265,25 @@ export default function CheckoutPage() {
     }
   };
 
-  // 🔥 Hàm Mock IPN để giả lập thanh toán
-  // 🔥 Hàm Mock IPN để giả lập thanh toán
-  const mockIPNRequest = async (responseCode) => {
+  // Chỉ gọi endpoint mock khi backend bật app.payment.mock=true
+  const handleMockPayment = async (responseCode) => {
     try {
       setIsProcessing(true);
-      
-      // 1. KHAI BÁO BIẾN mockData (Lúc nãy bị thiếu đoạn này)
-      const mockData = {
-        vnp_Amount: paymentResponse.amount * 100,
-        vnp_BankCode: 'NCB',
-        vnp_OrderInfo: paymentResponse.description || 'Mua xe CycleMart',
-        vnp_ResponseCode: responseCode,
-        vnp_TransactionNo: '99999999',
-        vnp_TxnRef: paymentResponse.orderId,
-        vnp_SecureHash: 'mock_hash_test'
-      };
+      const res = await api.post(`/v1/payments/${paymentResponse.orderId}/mock`, null, {
+        params: { responseCode }
+      });
 
-      // 2. GỌI API GET VÀ TRUYỀN PARAMS
-      await api.get('/v1/payments/vnpay/return', { params: mockData });
-      
-      // 3. ĐIỀU HƯỚNG
-      if (responseCode === '00') {
+      if (res.data?.success && res.data?.status === 'SUCCESS') {
         navigate(`/payment-success?orderId=${paymentResponse.orderId}&type=ORDER_PAYMENT`);
       } else {
-        navigate(`/payment-failure?reason=Giao dịch thất bại do sử dụng Mock Cancel`);
+        navigate(`/payment-failure?orderId=${paymentResponse.orderId}&bikeId=${bike.id}&reason=${encodeURIComponent('Giao dịch không thành công (Chế độ giả lập)')}`);
       }
-    } catch (error) {
-      toast.error('Lỗi giả lập thanh toán: ' + error.message);
+    } catch (err) {
+      toast.error(err.response?.data?.message || ('Lỗi giả lập thanh toán: ' + err.message));
     } finally {
       setIsProcessing(false);
     }
-  }
-  
+  };
 
   if (loading) return <div className="py-20 text-center">Đang tải...</div>;
   if (error || !bike) return (
@@ -281,7 +291,7 @@ export default function CheckoutPage() {
       <span className="material-symbols-outlined text-error text-[4rem] mb-4">error</span>
       <p className="text-content-secondary font-medium mb-4">{error || 'Không tìm thấy thông tin xe'}</p>
       <Link to="/browse">
-         <button className="px-6 py-2 bg-navy text-white rounded-sm">Quay lại danh sách</button>
+        <button className="px-6 py-2 bg-navy text-white rounded-sm">Quay lại danh sách</button>
       </Link>
     </div>
   );
@@ -310,7 +320,7 @@ export default function CheckoutPage() {
                     required
                     className="w-full px-4 py-2.5 bg-surface border border-border-light rounded-sm focus:border-navy outline-none"
                     value={form.name}
-                    onChange={(e) => setForm({...form, name: e.target.value})}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
                   />
                 </div>
                 <div>
@@ -320,47 +330,61 @@ export default function CheckoutPage() {
                     required
                     className="w-full px-4 py-2.5 bg-surface border border-border-light rounded-sm focus:border-navy outline-none"
                     value={form.phone}
-                    onChange={(e) => setForm({...form, phone: e.target.value})}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   />
                 </div>
               </div>
 
-              {/* PHẦN ĐỊA CHỈ TẠI TP.HCM */}
+              {/* PHẦN ĐỊA CHỈ TOÀN QUỐC */}
               <div className="space-y-4 pt-2">
                 <p className="text-sm font-bold text-navy flex items-center gap-1">
-                   <span className="material-symbols-outlined text-[1.2rem]">location_on</span>
-                   Địa chỉ nhận hàng (Chỉ hỗ trợ TP. Hồ Chí Minh)
+                  <span className="material-symbols-outlined text-[1.2rem]">location_on</span>
+                  Địa chỉ nhận hàng (Giao hàng toàn quốc)
                 </p>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                   {/* Thành phố (Read-only) */}
-                   <div>
-                      <label className="block text-[11px] font-bold text-content-tertiary uppercase mb-1">Tỉnh/Thành phố</label>
-                      <input
-                        type="text"
-                        value={city}
-                        disabled
-                        className="w-full px-4 py-2.5 bg-gray-100 border border-border-light rounded-sm text-content-tertiary cursor-not-allowed"
-                      />
-                   </div>
 
-                   {/* Quận/Huyện */}
-                   <div>
-                      <label className="block text-[11px] font-bold text-content-secondary uppercase mb-1">Quận/Huyện *</label>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Tỉnh / Thành phố */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-content-secondary uppercase mb-1">Tỉnh/Thành phố *</label>
+                    <select
+                      required
+                      className="w-full px-4 py-2.5 bg-white border border-border-light rounded-sm focus:border-navy outline-none transition-all"
+                      value={city}
+                      onChange={(e) => handleCityChange(e.target.value)}
+                    >
+                      {VIETNAM_PROVINCES.map(p => <option key={p} value={p}>{p}</option>)}
+                    </select>
+                  </div>
+
+                  {/* Quận/Huyện */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-content-secondary uppercase mb-1">Quận/Huyện *</label>
+                    {isHCM ? (
                       <select
                         required
                         className="w-full px-4 py-2.5 bg-white border border-border-light rounded-sm focus:border-navy outline-none transition-all"
                         value={district}
-                        onChange={(e) => setDistrict(e.target.value)}
+                        onChange={(e) => handleDistrictChange(e.target.value)}
                       >
                         <option value="">-- Chọn Quận/Huyện --</option>
                         {Object.keys(HCM_DATA).map(d => <option key={d} value={d}>{d}</option>)}
                       </select>
-                   </div>
+                    ) : (
+                      <input
+                        type="text"
+                        required
+                        placeholder="VD: Quận Hoàn Kiếm / Huyện..."
+                        className="w-full px-4 py-2.5 bg-white border border-border-light rounded-sm focus:border-navy outline-none"
+                        value={district}
+                        onChange={(e) => handleDistrictChange(e.target.value)}
+                      />
+                    )}
+                  </div>
 
-                   {/* Phường/Xã */}
-                   <div>
-                      <label className="block text-[11px] font-bold text-content-secondary uppercase mb-1">Phường/Xã *</label>
+                  {/* Phường/Xã */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-content-secondary uppercase mb-1">Phường/Xã *</label>
+                    {isHCM ? (
                       <select
                         required
                         disabled={!district}
@@ -372,22 +396,32 @@ export default function CheckoutPage() {
                         onChange={(e) => setWard(e.target.value)}
                       >
                         <option value="">-- Chọn Phường/Xã --</option>
-                        {district && HCM_DATA[district].map(w => <option key={w} value={w}>{w}</option>)}
+                        {district && HCM_DATA[district]?.map(w => <option key={w} value={w}>{w}</option>)}
                       </select>
-                   </div>
-
-                   {/* Số nhà / Tên đường */}
-                   <div>
-                      <label className="block text-[11px] font-bold text-content-secondary uppercase mb-1">Số nhà, tên đường *</label>
+                    ) : (
                       <input
                         type="text"
                         required
-                        placeholder="VD: 123 Lê Lợi"
+                        placeholder="VD: Phường Hàng Trống"
                         className="w-full px-4 py-2.5 bg-white border border-border-light rounded-sm focus:border-navy outline-none"
-                        value={street}
-                        onChange={(e) => setStreet(e.target.value)}
+                        value={ward}
+                        onChange={(e) => setWard(e.target.value)}
                       />
-                   </div>
+                    )}
+                  </div>
+
+                  {/* Số nhà / Tên đường */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-content-secondary uppercase mb-1">Số nhà, tên đường *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="VD: 123 Lê Lợi"
+                      className="w-full px-4 py-2.5 bg-white border border-border-light rounded-sm focus:border-navy outline-none"
+                      value={street}
+                      onChange={(e) => setStreet(e.target.value)}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -396,7 +430,7 @@ export default function CheckoutPage() {
                 <textarea
                   className="w-full px-4 py-2.5 bg-surface border border-border-light rounded-sm focus:border-navy outline-none h-24 resize-none"
                   value={form.note}
-                  onChange={(e) => setForm({...form, note: e.target.value})}
+                  onChange={(e) => setForm({ ...form, note: e.target.value })}
                   placeholder="Ví dụ: Giao vào giờ hành chính..."
                 ></textarea>
               </div>
@@ -408,12 +442,12 @@ export default function CheckoutPage() {
         <div className="space-y-6">
           <div className="bg-white p-6 rounded-sm border border-border-light shadow-card sticky top-24">
             <h2 className="text-lg font-bold text-content-primary mb-4">Tóm tắt đơn hàng</h2>
-            
+
             <div className="flex gap-4 pb-4 border-b border-border-light mb-4">
               <div className="w-16 h-16 bg-surface rounded-sm overflow-hidden flex-shrink-0">
-                <img 
-                  src={bike.images?.[0] || 'https://via.placeholder.com/150'} 
-                  alt={bike.title} 
+                <img
+                  src={bike.images?.[0] || 'https://via.placeholder.com/150'}
+                  alt={bike.title}
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -498,7 +532,7 @@ export default function CheckoutPage() {
               <span className="material-symbols-outlined text-[2rem]">warning</span>
               <h3 className="font-bold text-lg">⚠️ Cảnh báo quan trọng</h3>
             </div>
-            
+
             <div className="p-6 space-y-4">
               <div className="bg-warning/10 border-l-4 border-warning p-4 rounded">
                 <p className="text-sm text-content-primary leading-relaxed font-medium">
@@ -559,7 +593,7 @@ export default function CheckoutPage() {
               <div className="bg-amber-50 border border-amber-200 rounded p-4 space-y-2 text-sm text-amber-900">
                 <p className="flex items-start gap-2">
                   <span className="material-symbols-outlined text-[1rem] mt-0.5">info</span>
-                  <span>Yêu cầu sẽ được gửi tới seller. Seller có <strong>1 phút</strong> để xác nhận hoặc từ chối.</span>
+                  <span>Yêu cầu sẽ được gửi tới seller. Seller có <strong>24 giờ</strong> để xác nhận hoặc từ chối.</span>
                 </p>
                 <p className="flex items-start gap-2">
                   <span className="material-symbols-outlined text-[1rem] mt-0.5">payments</span>
@@ -597,13 +631,13 @@ export default function CheckoutPage() {
             <div className="bg-navy p-4 text-white flex justify-between items-center">
               <h3 className="font-bold flex items-center gap-2">
                 <span className="material-symbols-outlined">payments</span>
-                Chọn phương thức thanh toán
+                Thanh toán đơn hàng
               </h3>
               <button onClick={() => setShowPaymentOptions(false)} className="hover:rotate-90 transition-transform">
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
-            
+
             <div className="p-6 text-center space-y-5">
               <div className="space-y-1">
                 <p className="text-xs text-content-tertiary uppercase font-bold tracking-widest">Số tiền cần thanh toán</p>
@@ -618,33 +652,35 @@ export default function CheckoutPage() {
                   className="w-full py-3.5 bg-[#005BAA] hover:bg-[#004A8B] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-md"
                 >
                   <span className="material-symbols-outlined text-[1.2rem]">account_balance</span>
-                  Thanh toán VNPay (Thực tế)
+                  Thanh toán qua VNPay
                 </button>
 
-                <div className="relative py-2">
-                  <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border-light"></div></div>
-                  <div className="relative flex justify-center"><span className="bg-white px-3 text-[10px] text-content-tertiary font-bold uppercase tracking-wider">Khu vực Test (Tránh lỗi Sandbox)</span></div>
-                </div>
+                {paymentResponse.mockEnabled && (
+                  <>
+                    <div className="relative py-2">
+                      <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border-light"></div></div>
+                      <div className="relative flex justify-center"><span className="bg-white px-3 text-[10px] text-content-tertiary font-bold uppercase tracking-wider">Khu vực Test (Dev Mock Mode)</span></div>
+                    </div>
 
-                {/* Nút giả lập thành công */}
-                <button
-                  onClick={() => mockIPNRequest('00')}
-                  disabled={isProcessing}
-                  className="w-full py-3 bg-[#10b981] hover:bg-[#059669] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm"
-                >
-                  <span className="material-symbols-outlined text-[1.2rem]">check_circle</span>
-                  Giả lập Thành công (00)
-                </button>
+                    <button
+                      onClick={() => handleMockPayment('00')}
+                      disabled={isProcessing}
+                      className="w-full py-3 bg-[#10b981] hover:bg-[#059669] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm"
+                    >
+                      <span className="material-symbols-outlined text-[1.2rem]">check_circle</span>
+                      Giả lập Thành công (00)
+                    </button>
 
-                {/* Nút giả lập thất bại */}
-                <button
-                  onClick={() => mockIPNRequest('24')}
-                  disabled={isProcessing}
-                  className="w-full py-3 bg-[#ef4444] hover:bg-[#dc2626] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm"
-                >
-                  <span className="material-symbols-outlined text-[1.2rem]">cancel</span>
-                  Giả lập Thất bại (24)
-                </button>
+                    <button
+                      onClick={() => handleMockPayment('24')}
+                      disabled={isProcessing}
+                      className="w-full py-3 bg-[#ef4444] hover:bg-[#dc2626] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm"
+                    >
+                      <span className="material-symbols-outlined text-[1.2rem]">cancel</span>
+                      Giả lập Thất bại (24)
+                    </button>
+                  </>
+                )}
               </div>
 
               <button

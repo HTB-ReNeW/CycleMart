@@ -18,8 +18,7 @@ export default function SubscribeModal({ postId, onClose }) {
   const navigate = useNavigate()
   const [activePackages, setActivePackages] = useState([])
   const [loading, setLoading] = useState(false)
-  
-  // States cho modal thanh toán
+
   const [paymentResponse, setPaymentResponse] = useState(null)
   const [showPaymentOptions, setShowPaymentOptions] = useState(false)
   const [isProcessingMock, setIsProcessingMock] = useState(false)
@@ -46,7 +45,6 @@ export default function SubscribeModal({ postId, onClose }) {
       } else {
         const paymentData = {
           bikePostId: postId,
-          amount: pkg.price,
           description: `Thanh toán ${pkg.name}`,
           type: "PRIORITY_PACKAGE",
           referenceId: subRes.id,
@@ -57,16 +55,16 @@ export default function SubscribeModal({ postId, onClose }) {
 
         const paymentRes = await api.post('/v1/payments/create', paymentData)
 
-        if (paymentRes.data) {
+        if (paymentRes.data?.success) {
           setPaymentResponse({
             ...paymentRes.data,
-            amount: pkg.price,
+            amount: paymentRes.data.amount ?? pkg.price,
             orderId: paymentRes.data.orderId,
             paymentUrl: paymentRes.data.paymentUrl
           })
-          setShowPaymentOptions(true) // Bật bảng tùy chọn thay vì qua VNPay liền
+          setShowPaymentOptions(true)
         } else {
-          toast.error('Không thể tạo mã thanh toán lúc này.')
+          toast.error(paymentRes.data?.message || 'Không thể tạo mã thanh toán lúc này.')
         }
       }
     } catch (error) {
@@ -76,34 +74,23 @@ export default function SubscribeModal({ postId, onClose }) {
     }
   }
 
-  const mockIPNRequest = async (responseCode) => {
+  const handleMockPayment = async (responseCode) => {
     try {
-      setIsProcessingMock(true);
-      
-      // 1. KHAI BÁO BIẾN mockData
-      const mockData = {
-        vnp_Amount: paymentResponse.amount * 100,
-        vnp_BankCode: 'NCB',
-        vnp_OrderInfo: paymentResponse.description || 'Mua goi uu tien CycleMart',
-        vnp_ResponseCode: responseCode,
-        vnp_TransactionNo: '99999999',
-        vnp_TxnRef: paymentResponse.orderId,
-        vnp_SecureHash: 'mock_hash_test'
-      };
+      setIsProcessingMock(true)
 
-      // 2. GỌI API
-      await api.get('/v1/payments/vnpay/return', { params: mockData });
-      
-      // 3. ĐIỀU HƯỚNG
-      if (responseCode === '00') {
-        navigate(`/payment-success?orderId=${paymentResponse.orderId}&type=PRIORITY_PACKAGE`);
+      const res = await api.post(`/v1/payments/${paymentResponse.orderId}/mock`, null, {
+        params: { responseCode }
+      })
+
+      if (res.data?.success && res.data?.status === 'SUCCESS') {
+        navigate(`/payment-success?orderId=${paymentResponse.orderId}&type=PRIORITY_PACKAGE`)
       } else {
-        navigate(`/payment-failure?reason=Giao dịch mua gói bị hủy bỏ (Demo)`);
+        navigate(`/payment-failure?orderId=${paymentResponse.orderId}&type=PRIORITY_PACKAGE&reason=${encodeURIComponent('Giao dịch mua gói không thành công (Chế độ giả lập)')}`)
       }
     } catch (error) {
-      toast.error('Lỗi giả lập thanh toán: ' + error.message);
+      toast.error(error.response?.data?.message || ('Lỗi giả lập thanh toán: ' + error.message))
     } finally {
-      setIsProcessingMock(false);
+      setIsProcessingMock(false)
     }
   }
 
@@ -162,19 +149,19 @@ export default function SubscribeModal({ postId, onClose }) {
         </div>
       </div>
 
-      {/* 🔥 MODAL LỰA CHỌN PHƯƠNG THỨC THANH TOÁN (CÓ MOCK DATA) */}
+      {/* MODAL THANH TOÁN */}
       {showPaymentOptions && paymentResponse && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in duration-300">
             <div className="bg-navy p-4 text-white flex justify-between items-center">
               <h3 className="font-bold flex items-center gap-2">
-                <span className="material-symbols-outlined">payments</span> Chọn phương thức thanh toán
+                <span className="material-symbols-outlined">payments</span> Thanh toán gói ưu tiên
               </h3>
               <button onClick={() => setShowPaymentOptions(false)} className="hover:rotate-90 transition-transform">
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
-            
+
             <div className="p-6 text-center space-y-5">
               <div className="space-y-1">
                 <p className="text-xs text-content-tertiary uppercase font-bold tracking-widest">Số tiền thanh toán gói</p>
@@ -182,25 +169,26 @@ export default function SubscribeModal({ postId, onClose }) {
               </div>
 
               <div className="space-y-3">
-                {/* Nút VNPay thật */}
                 <button onClick={() => window.location.href = paymentResponse.paymentUrl} className="w-full py-3.5 bg-[#005BAA] hover:bg-[#004A8B] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-md">
-                  <span className="material-symbols-outlined text-[1.2rem]">account_balance</span> Thanh toán VNPay (Thực tế)
+                  <span className="material-symbols-outlined text-[1.2rem]">account_balance</span> Thanh toán qua VNPay
                 </button>
 
-                <div className="relative py-2">
-                  <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border-light"></div></div>
-                  <div className="relative flex justify-center"><span className="bg-white px-3 text-[10px] text-content-tertiary font-bold uppercase tracking-wider">Khu vực Test (Tránh lỗi Sandbox)</span></div>
-                </div>
+                {paymentResponse.mockEnabled && (
+                  <>
+                    <div className="relative py-2">
+                      <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border-light"></div></div>
+                      <div className="relative flex justify-center"><span className="bg-white px-3 text-[10px] text-content-tertiary font-bold uppercase tracking-wider">Khu vực Test (Dev Mock Mode)</span></div>
+                    </div>
 
-                {/* Nút Mock thành công */}
-                <button onClick={() => mockIPNRequest('00')} disabled={isProcessingMock} className="w-full py-3 bg-[#10b981] hover:bg-[#059669] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm">
-                  <span className="material-symbols-outlined text-[1.2rem]">check_circle</span> Giả lập Thành công (00)
-                </button>
+                    <button onClick={() => handleMockPayment('00')} disabled={isProcessingMock} className="w-full py-3 bg-[#10b981] hover:bg-[#059669] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm">
+                      <span className="material-symbols-outlined text-[1.2rem]">check_circle</span> Giả lập Thành công (00)
+                    </button>
 
-                {/* Nút Mock thất bại */}
-                <button onClick={() => mockIPNRequest('24')} disabled={isProcessingMock} className="w-full py-3 bg-[#ef4444] hover:bg-[#dc2626] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm">
-                  <span className="material-symbols-outlined text-[1.2rem]">cancel</span> Giả lập Thất bại (24)
-                </button>
+                    <button onClick={() => handleMockPayment('24')} disabled={isProcessingMock} className="w-full py-3 bg-[#ef4444] hover:bg-[#dc2626] text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm">
+                      <span className="material-symbols-outlined text-[1.2rem]">cancel</span> Giả lập Thất bại (24)
+                    </button>
+                  </>
+                )}
               </div>
               <button onClick={() => { setShowPaymentOptions(false); setPaymentResponse(null); }} className="text-sm font-semibold text-content-secondary hover:text-navy underline mt-4 inline-block">Hủy giao dịch</button>
             </div>

@@ -17,7 +17,6 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
-import java.util.List;
 
 @Configuration
 @EnableMethodSecurity
@@ -44,6 +43,11 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/auth/login",
                                 "/api/auth/register",
+                                "/api/auth/send-otp",
+                                "/api/auth/resend-otp",
+                                "/api/auth/verify-otp",
+                                "/api/auth/forgot-password",
+                                "/api/auth/reset-password",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
                                 "/ws/**")
@@ -54,15 +58,30 @@ public class SecurityConfig {
                         .requestMatchers("GET", "/api/v1/posts/**").permitAll()
                         .requestMatchers("GET", "/api/auth/users/**").permitAll()
                         .requestMatchers("GET", "/api/v1/priority-packages/active").permitAll()
+                        .requestMatchers("GET", "/api/v1/inspection-criteria/active").permitAll()
+                        .requestMatchers("GET", "/api/v1/inspections/global-fee").permitAll()
+                        .requestMatchers("GET", "/api/v1/inspections/post/*/latest-passed").permitAll()
                         // Payment endpoints - require authentication
-                        .requestMatchers("POST", "/api/v1/payments/sepay/create").authenticated()
-                        .requestMatchers("POST", "/api/v1/payments/vnpay/create").authenticated()
-                        // Payment callbacks - public
+                        .requestMatchers("POST", "/api/v1/payments/create").authenticated()
+                        .requestMatchers("POST", "/api/v1/payments/*/mock").authenticated()
+                        // Payment callbacks - public (verified by HMAC-SHA512 signature)
                         .requestMatchers("POST", "/api/v1/payments/sepay/ipn").permitAll()
                         .requestMatchers("GET", "/api/v1/payments/vnpay/return").permitAll()
                         .requestMatchers("POST", "/api/v1/payments/vnpay/ipn").permitAll()
                         // Admin endpoints - require ADMIN role
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers("POST", "/api/v1/categories/**").hasRole("ADMIN")
+                        .requestMatchers("PUT", "/api/v1/categories/**").hasRole("ADMIN")
+                        .requestMatchers("DELETE", "/api/v1/categories/**").hasRole("ADMIN")
+                        .requestMatchers("GET", "/api/v1/inspection-criteria").hasRole("ADMIN")
+                        .requestMatchers("POST", "/api/v1/inspection-criteria/**").hasRole("ADMIN")
+                        .requestMatchers("PUT", "/api/v1/inspection-criteria/**").hasRole("ADMIN")
+                        .requestMatchers("DELETE", "/api/v1/inspection-criteria/**").hasRole("ADMIN")
+                        .requestMatchers("GET", "/api/v1/priority-packages", "/api/v1/priority-packages/*").hasRole("ADMIN")
+                        .requestMatchers("POST", "/api/v1/priority-packages/**").hasRole("ADMIN")
+                        .requestMatchers("PUT", "/api/v1/priority-packages/**").hasRole("ADMIN")
+                        .requestMatchers("DELETE", "/api/v1/priority-packages/**").hasRole("ADMIN")
+                        .requestMatchers("POST", "/api/v1/post-priority-subscriptions/expire-expired").hasRole("ADMIN")
                         // All other endpoints require authentication
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
@@ -74,7 +93,6 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        // Merge cả 2 phần: giữ tất cả origins và headers
         configuration.setAllowedOrigins(Arrays.asList(
                 "http://localhost:3000",
                 "http://localhost:5173",

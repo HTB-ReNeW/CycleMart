@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,6 +22,7 @@ public class PostPrioritySubscriptionController {
 
     private final PostPrioritySubscriptionService service;
 
+    @PreAuthorize("isAuthenticated()")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Subscribe a post to a priority package")
@@ -29,6 +31,7 @@ public class PostPrioritySubscriptionController {
         return service.subscribe(request);
     }
 
+    @PreAuthorize("isAuthenticated()")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
     @Operation(summary = "Unsubscribe a post from priority package by subscription ID")
@@ -36,6 +39,7 @@ public class PostPrioritySubscriptionController {
         return service.unsubscribe(id);
     }
 
+    @PreAuthorize("isAuthenticated()")
     @DeleteMapping("/post/{postId}")
     @ResponseStatus(HttpStatus.OK)
     @Operation(summary = "Unsubscribe a post from its active priority package by post ID")
@@ -43,6 +47,7 @@ public class PostPrioritySubscriptionController {
         return service.unsubscribeByPostId(postId);
     }
 
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/{id}")
     @Operation(summary = "Get subscription by ID")
     public PostPrioritySubscriptionResponse getById(@PathVariable Long id) {
@@ -55,6 +60,7 @@ public class PostPrioritySubscriptionController {
         return service.getByPostId(postId);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/active")
     @Operation(summary = "Get all active priority subscriptions sorted by priority level")
     public List<PostPrioritySubscriptionResponse> getAllActive() {
@@ -67,6 +73,7 @@ public class PostPrioritySubscriptionController {
         return service.hasActivePrioritySubscription(postId);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/expire-expired")
     @ResponseStatus(HttpStatus.OK)
     @Operation(summary = "Expire all expired subscriptions (admin only)")

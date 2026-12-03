@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,6 +22,7 @@ public class PriorityPackageController {
 
     private final PriorityPackageService service;
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a new priority package")
@@ -28,6 +30,7 @@ public class PriorityPackageController {
         return service.create(request);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/{id}")
     @Operation(summary = "Update a priority package (partial update supported)")
     public PriorityPackageResponse update(
@@ -36,6 +39,7 @@ public class PriorityPackageController {
         return service.update(id, request);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Delete a priority package")
@@ -43,12 +47,14 @@ public class PriorityPackageController {
         service.delete(id);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/{id}")
     @Operation(summary = "Get priority package by ID")
     public PriorityPackageResponse getById(@PathVariable Long id) {
         return service.getById(id);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping
     @Operation(summary = "Get all priority packages")
     public List<PriorityPackageResponse> getAll() {

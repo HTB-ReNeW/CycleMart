@@ -16,4 +16,5 @@ public class CreatePaymentResponse {
     private String deeplink;    // Legacy field
     private String message;
     private boolean success;
+    private Boolean mockEnabled;
 }

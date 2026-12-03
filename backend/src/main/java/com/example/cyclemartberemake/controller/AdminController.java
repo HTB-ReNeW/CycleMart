@@ -107,11 +107,12 @@ public class AdminController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "createdAt") String sort,
-            @RequestParam(defaultValue = "desc") String direction) {
+            @RequestParam(defaultValue = "desc") String direction,
+            @RequestParam(required = false) String status) {
         Sort.Direction sortDirection = direction.equalsIgnoreCase("asc") ? Sort.Direction.ASC : Sort.Direction.DESC;
         Pageable pageable = PageRequest.of(page, size, Sort.by(sortDirection, sort));
 
-        return paymentService.getAllPayments(pageable);
+        return paymentService.getAllPayments(status, pageable);
     }
 
     @GetMapping("/payments/statistics")
@@ -130,6 +131,23 @@ public class AdminController {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             Users admin = (Users) auth.getPrincipal();
             PaymentResponse response = paymentService.refundPayment(id, reason, (long) admin.getId());
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/payments/{id}/reconcile-refund")
+    @Operation(summary = "Admin retries VNPay refund reconciliation")
+    public ResponseEntity<?> reconcileRefund(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "Đối soát lại hoàn tiền VNPay") String reason) {
+        try {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            Users admin = (Users) auth.getPrincipal();
+            PaymentResponse response = paymentService.reconcileVNPayRefund(id, reason, (long) admin.getId());
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of(

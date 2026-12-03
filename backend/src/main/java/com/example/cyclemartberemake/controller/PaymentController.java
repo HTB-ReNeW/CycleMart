@@ -17,6 +17,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -28,10 +29,16 @@ import java.util.Map;
 public class PaymentController extends BaseController {
 
     private final PaymentService paymentService;
-    private final PaymentRepository paymentRepository; // Thêm repository để truy vấn loại thanh toán
+    private final PaymentRepository paymentRepository;
+
+    @GetMapping("/config")
+    @Operation(summary = "Get payment feature configuration")
+    public ResponseEntity<Map<String, Object>> getPaymentConfig() {
+        return ResponseEntity.ok(Map.of("mockEnabled", paymentService.isMockEnabled()));
+    }
 
     @PostMapping("/create")
-    @Operation(summary = "Create Sepay payment")
+    @Operation(summary = "Create VNPay payment")
     public ResponseEntity<CreatePaymentResponse> createPayment(
             @Valid @RequestBody CreatePaymentRequest request,
             HttpServletRequest httpRequest) {
@@ -50,22 +57,23 @@ public class PaymentController extends BaseController {
     @GetMapping("/vnpay/return")
     @Operation(summary = "VNPay return URL callback")
     public ResponseEntity<?> handleVNPayReturn(@RequestParam Map<String, String> params) {
-        System.out.println("=== VNPAY RETURN PARAMS: " + params);
         try {
             paymentService.handleVNPayReturn(params);
 
-            // Lấy thông tin loại giao dịch trả về cho Frontend phân luồng
             String orderId = params.get("vnp_TxnRef");
             Payment payment = paymentRepository.findByOrderId(orderId).orElse(null);
             String type = (payment != null && payment.getType() != null) ? payment.getType().name() : "OTHER";
+            String status = (payment != null && payment.getStatus() != null) ? payment.getStatus().name() : "UNKNOWN";
+            boolean isSuccess = payment != null && "SUCCESS".equals(status);
 
             return ResponseEntity.ok(Map.of(
-                    "success", true,
-                    "message", "Payment processed",
-                    "type", type // Trả về type (VD: ORDER_PAYMENT, PRIORITY_PACKAGE)
+                    "success", isSuccess,
+                    "status", status,
+                    "responseCode", params.getOrDefault("vnp_ResponseCode", ""),
+                    "message", isSuccess ? "Thanh toán thành công" : "Thanh toán không thành công",
+                    "type", type
             ));
         } catch (Exception e) {
-            System.out.println("=== VNPAY RETURN ERROR: " + e.getMessage());
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         }
     }
@@ -73,15 +81,30 @@ public class PaymentController extends BaseController {
     @PostMapping("/vnpay/ipn")
     @Operation(summary = "VNPay IPN callback")
     public ResponseEntity<String> handleVNPayIPN(@RequestParam Map<String, String> params) {
-        System.out.println("=== VNPAY IPN PARAMS: " + params);
         try {
             paymentService.handleVNPayIPN(params);
-            System.out.println("=== VNPAY IPN PROCESSED SUCCESSFULLY");
             return ResponseEntity.ok("OK");
         } catch (Exception e) {
-            System.out.println("=== VNPAY IPN ERROR: " + e.getMessage());
-            e.printStackTrace();
             return ResponseEntity.badRequest().body("ERROR: " + e.getMessage());
+        }
+    }
+
+    @PostMapping("/{orderId}/mock")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Simulate payment outcome in dev/mock mode (only when app.payment.mock=true)")
+    public ResponseEntity<?> mockPayment(
+            @PathVariable String orderId,
+            @RequestParam(defaultValue = "00") String responseCode) {
+        try {
+            PaymentResponse response = paymentService.processMockPayment(orderId, responseCode);
+            return ResponseEntity.ok(Map.of(
+                    "success", "SUCCESS".equals(response.getStatus().name()),
+                    "status", response.getStatus().name(),
+                    "type", response.getType() != null ? response.getType().name() : "OTHER",
+                    "payment", response
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         }
     }
 
@@ -123,6 +146,7 @@ public class PaymentController extends BaseController {
         return paymentService.getPaymentById(id);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/cleanup-expired")
     @Operation(summary = "Cleanup expired pending payments (admin only)")
     public ResponseEntity<String> cleanupExpiredPayments() {
@@ -134,6 +158,7 @@ public class PaymentController extends BaseController {
         }
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/{id}/refund")
     @Operation(summary = "Refund a payment (admin only)")
     public ResponseEntity<?> refundPayment(
@@ -161,21 +186,9 @@ public class PaymentController extends BaseController {
         }
     }
 
-    private String getClientIpAddress(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
-            return xForwardedFor.split(",")[0].trim();
-        }
-
-        String xRealIp = request.getHeader("X-Real-IP");
-        if (xRealIp != null && !xRealIp.isEmpty()) {
-            return xRealIp;
-        }
-
-        return request.getRemoteAddr();
-    }
-
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/{orderId}/order-status")
+    @Operation(summary = "Update order status (admin only)")
     public ResponseEntity<?> updateOrderStatus(@PathVariable String orderId, @RequestParam String status) {
         return ResponseEntity.ok(paymentService.updateOrderStatus(orderId, status));
     }
@@ -239,7 +252,7 @@ public class PaymentController extends BaseController {
     }
 
     @PostMapping("/{id}/seller-confirm")
-    @Operation(summary = "Seller xác nhận đơn COD → chuyển sang chờ giao hàng")
+    @Operation(summary = "Seller xác nhận đơn COD → chuyển sang đang giao hàng")
     public ResponseEntity<?> sellerConfirmOrder(@PathVariable Long id) {
         try {
             Long sellerId = getCurrentUserId();
@@ -262,8 +275,9 @@ public class PaymentController extends BaseController {
         }
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/auto-cancel-cod")
-    @Operation(summary = "Tự động hủy đơn COD quá 24h seller không phản hồi (admin/scheduler)")
+    @Operation(summary = "Tự động hủy đơn COD quá hạn seller không phản hồi (admin/scheduler)")
     public ResponseEntity<String> autoCancelExpiredCod() {
         try {
             paymentService.autoCancelExpiredSellerConfirmations();

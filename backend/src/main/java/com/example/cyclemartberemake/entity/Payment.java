@@ -55,6 +55,12 @@ public class Payment {
     private Integer pointsEarned;
     
     private String refundReason;
+    private String refundMethod;
+    private String refundRequestId;
+    @Column(name = "refund_attempt_lease_until")
+    private LocalDateTime refundAttemptLeaseUntil;
+    private String vnpCreateDate;
+    private String vnpPayDate;
     private LocalDateTime refundedAt;
     
     @ManyToOne(fetch = FetchType.LAZY)

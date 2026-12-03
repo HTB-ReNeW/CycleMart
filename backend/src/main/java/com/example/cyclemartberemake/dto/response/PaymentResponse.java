@@ -57,6 +57,10 @@ public class PaymentResponse {
 
     private String address;
     private String adminNote;
+    private String refundReason;
+    private String refundMethod;
+    private String refundRequestId;
+    private LocalDateTime refundedAt;
 
     // COD / Seller confirmation
     private LocalDateTime sellerConfirmationDeadline;

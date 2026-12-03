@@ -69,6 +69,11 @@ export const adminService = {
     return response.data
   },
 
+  reconcileRefund: async (id, reason = 'Đối soát lại hoàn tiền VNPay') => {
+    const response = await api.post(`/v1/admin/payments/${id}/reconcile-refund`, null, { params: { reason } })
+    return response.data
+  },
+
   // === QUẢN LÝ TRANH CHẤP ===
   getAllDisputes: async (params = {}) => {
     const response = await api.get('/v1/disputes/admin/all', { params })
